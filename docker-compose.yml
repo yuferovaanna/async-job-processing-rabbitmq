@@ -1,0 +1,52 @@
+x-rabbit-env: &rabbit-env
+  SPRING_RABBITMQ_HOST: rabbitmq
+  SPRING_RABBITMQ_USERNAME: jobs
+  SPRING_RABBITMQ_PASSWORD: jobs
+  SPRING_RABBITMQ_PUBLISHER_CONFIRM_TYPE: correlated
+  SPRING_RABBITMQ_PUBLISHER_RETURNS: "true"
+  SPRING_RABBITMQ_TEMPLATE_MANDATORY: "true"
+
+services:
+  service-a:
+    build:
+      context: .
+      args:
+        SERVICE: service-a
+    environment: *rabbit-env
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  service-b:
+    build:
+      context: .
+      args:
+        SERVICE: service-b
+    environment:
+      <<: *rabbit-env
+      SPRING_RABBITMQ_LISTENER_SIMPLE_PREFETCH: "1"
+      JOBS_ACK_DELAY_MS: "${JOBS_ACK_DELAY_MS:-0}"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  rabbitmq:
+    image: rabbitmq:4.2-management
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: jobs
+      RABBITMQ_DEFAULT_PASS: jobs
+    ports:
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  rabbitmq-data:
